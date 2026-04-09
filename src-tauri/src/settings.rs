@@ -299,6 +299,8 @@ impl Default for TypingTool {
 pub struct AppSettings {
     pub bindings: HashMap<String, ShortcutBinding>,
     pub push_to_talk: bool,
+    #[serde(default)]
+    pub double_tap_to_record: bool,
     pub audio_feedback: bool,
     #[serde(default = "default_audio_feedback_volume")]
     pub audio_feedback_volume: f32,
@@ -383,6 +385,8 @@ pub struct AppSettings {
     pub long_audio_model: Option<String>,
     #[serde(default = "default_long_audio_threshold_seconds")]
     pub long_audio_threshold_seconds: f32,
+    #[serde(default = "default_min_recording_duration_ms")]
+    pub min_recording_duration_ms: u32,
     #[serde(default)]
     pub gemini_api_key: Option<String>,
     #[serde(default = "default_gemini_model")]
@@ -614,6 +618,10 @@ fn default_long_audio_threshold_seconds() -> f32 {
     10.0
 }
 
+fn default_min_recording_duration_ms() -> u32 {
+    300
+}
+
 fn default_gemini_model() -> String {
     "gemini-2.5-flash".to_string()
 }
@@ -731,6 +739,7 @@ pub fn get_default_settings() -> AppSettings {
     AppSettings {
         bindings,
         push_to_talk: true,
+        double_tap_to_record: false,
         audio_feedback: false,
         audio_feedback_volume: default_audio_feedback_volume(),
         sound_theme: default_sound_theme(),
@@ -774,6 +783,7 @@ pub fn get_default_settings() -> AppSettings {
         external_script_path: None,
         long_audio_model: None,
         long_audio_threshold_seconds: default_long_audio_threshold_seconds(),
+        min_recording_duration_ms: default_min_recording_duration_ms(),
         gemini_api_key: None,
         gemini_model: default_gemini_model(),
         post_process_actions: Vec::new(),

@@ -529,6 +529,15 @@ pub fn change_ptt_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_double_tap_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.double_tap_to_record = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_audio_feedback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.audio_feedback = enabled;
@@ -1260,6 +1269,15 @@ pub fn change_long_audio_model_setting(
 pub fn change_long_audio_threshold_setting(app: AppHandle, threshold: f32) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.long_audio_threshold_seconds = threshold;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_min_recording_duration_setting(app: AppHandle, duration_ms: u32) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.min_recording_duration_ms = duration_ms;
     settings::write_settings(&app, settings);
     Ok(())
 }

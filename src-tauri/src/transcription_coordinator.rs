@@ -9,7 +9,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-const DEBOUNCE: Duration = Duration::from_millis(30);
+const DEBOUNCE: Duration = Duration::from_millis(300);
+const DOUBLE_TAP_WINDOW: Duration = Duration::from_millis(500);
 
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
@@ -18,6 +19,7 @@ enum Command {
         hotkey_string: String,
         is_pressed: bool,
         push_to_talk: bool,
+        double_tap: bool,
     },
     Cancel {
         recording_was_active: bool,
@@ -73,45 +75,81 @@ impl TranscriptionCoordinator {
                             hotkey_string,
                             is_pressed,
                             push_to_talk,
+                            double_tap,
                         } => {
-                            // Debounce rapid-fire press events (key repeat / double-tap).
-                            // Releases always pass through for push-to-talk.
-                            if is_pressed {
-                                let now = Instant::now();
-                                if last_press.map_or(false, |t| now.duration_since(t) < DEBOUNCE) {
-                                    debug!("Debounced press for '{binding_id}'");
+                            if double_tap {
+                                // ── DOUBLE-TAP MODE (hands-free) ──
+                                // Only reacts to press events. Releases are ignored.
+                                // Tap once → record time. Tap again within 500ms → start.
+                                // Tap while recording → stop and transcribe.
+                                if !is_pressed {
                                     continue;
                                 }
-                                last_press = Some(now);
-                            }
-
-                            if push_to_talk {
-                                if is_pressed && matches!(stage, Stage::Idle) {
-                                    start(&app, &mut stage, &binding_id, &hotkey_string);
-                                } else if !is_pressed {
-                                    if let Stage::Recording {
-                                        binding_id: ref bid,
-                                        ..
-                                    } = stage
-                                    {
-                                        if bid == &binding_id {
-                                            stop(&app, &mut stage, &binding_id, &hotkey_string);
-                                        }
-                                    }
-                                }
-                            } else if is_pressed {
+                                let now = Instant::now();
                                 match &stage {
                                     Stage::Idle => {
-                                        start(&app, &mut stage, &binding_id, &hotkey_string);
+                                        let is_double = last_press
+                                            .map_or(false, |t| now.duration_since(t) < DOUBLE_TAP_WINDOW);
+                                        last_press = Some(now);
+
+                                        if is_double {
+                                            debug!("Double-tap → start hands-free recording for '{binding_id}'");
+                                            start(&app, &mut stage, &binding_id, &hotkey_string);
+                                        } else {
+                                            debug!("First tap for '{binding_id}', waiting for second");
+                                        }
                                     }
                                     Stage::Recording {
                                         binding_id: ref bid,
                                         ..
                                     } if bid == &binding_id => {
+                                        debug!("Tap during recording → stop for '{binding_id}'");
                                         stop(&app, &mut stage, &binding_id, &hotkey_string);
+                                        last_press = None;
                                     }
                                     _ => {
-                                        debug!("Ignoring press for '{binding_id}': pipeline busy")
+                                        debug!("Ignoring press for '{binding_id}': pipeline busy");
+                                    }
+                                }
+                            } else {
+                                // ── PUSH-TO-TALK / TOGGLE MODE ──
+                                if is_pressed {
+                                    let now = Instant::now();
+                                    if last_press.map_or(false, |t| now.duration_since(t) < DEBOUNCE) {
+                                        debug!("Debounced press for '{binding_id}'");
+                                        continue;
+                                    }
+                                    last_press = Some(now);
+                                }
+
+                                if push_to_talk {
+                                    if is_pressed && matches!(stage, Stage::Idle) {
+                                        start(&app, &mut stage, &binding_id, &hotkey_string);
+                                    } else if !is_pressed {
+                                        if let Stage::Recording {
+                                            binding_id: ref bid,
+                                            ..
+                                        } = stage
+                                        {
+                                            if bid == &binding_id {
+                                                stop(&app, &mut stage, &binding_id, &hotkey_string);
+                                            }
+                                        }
+                                    }
+                                } else if is_pressed {
+                                    match &stage {
+                                        Stage::Idle => {
+                                            start(&app, &mut stage, &binding_id, &hotkey_string);
+                                        }
+                                        Stage::Recording {
+                                            binding_id: ref bid,
+                                            ..
+                                        } if bid == &binding_id => {
+                                            stop(&app, &mut stage, &binding_id, &hotkey_string);
+                                        }
+                                        _ => {
+                                            debug!("Ignoring press for '{binding_id}': pipeline busy")
+                                        }
                                     }
                                 }
                             }
@@ -119,12 +157,22 @@ impl TranscriptionCoordinator {
                         Command::Cancel {
                             recording_was_active,
                         } => {
-                            // Don't reset during processing - wait for the pipeline to finish.
-                            if !matches!(stage, Stage::Processing)
-                                && (recording_was_active
-                                    || matches!(stage, Stage::Recording { .. }))
-                            {
-                                stage = Stage::Idle;
+                            // Allow cancel during Processing (the pipeline checks the
+                            // ProcessingCancelled flag and discards its result).
+                            // Also allow cancel during Recording.
+                            match stage {
+                                Stage::Processing => {
+                                    debug!("Cancel received during processing — returning to idle");
+                                    stage = Stage::Idle;
+                                }
+                                Stage::Recording { .. } => {
+                                    stage = Stage::Idle;
+                                }
+                                Stage::Idle => {
+                                    if recording_was_active {
+                                        stage = Stage::Idle;
+                                    }
+                                }
                             }
                         }
                         Command::ProcessingFinished => {
@@ -174,6 +222,7 @@ impl TranscriptionCoordinator {
         hotkey_string: &str,
         is_pressed: bool,
         push_to_talk: bool,
+        double_tap: bool,
     ) {
         if self
             .tx
@@ -182,6 +231,7 @@ impl TranscriptionCoordinator {
                 hotkey_string: hotkey_string.to_string(),
                 is_pressed,
                 push_to_talk,
+                double_tap,
             })
             .is_err()
         {

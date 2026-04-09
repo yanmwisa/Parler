@@ -1,6 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import gsap from "gsap";
 import "./RecordingOverlay.css";
 import { commands } from "@/bindings";
 import i18n, { syncLanguageFromSettings } from "@/i18n";
@@ -30,18 +31,26 @@ const MicIcon: React.FC = () => (
   </svg>
 );
 
-const DotsIcon: React.FC = () => (
+const SpinnerIcon: React.FC = () => (
   <svg
     width="14"
     height="14"
     viewBox="0 0 24 24"
     fill="none"
-    stroke="rgba(255,255,255,0.7)"
-    strokeWidth="2"
+    stroke="rgba(255,255,255,0.8)"
+    strokeWidth="2.5"
     strokeLinecap="round"
     strokeLinejoin="round"
+    className="spinner-icon"
   >
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    <path d="M12 2v4" />
+    <path d="M12 18v4" />
+    <path d="m4.93 4.93 2.83 2.83" />
+    <path d="m16.24 16.24 2.83 2.83" />
+    <path d="M2 12h4" />
+    <path d="M18 12h4" />
+    <path d="m4.93 19.07 2.83-2.83" />
+    <path d="m16.24 7.76 2.83-2.83" />
   </svg>
 );
 
@@ -131,11 +140,52 @@ const RecordingOverlay: React.FC = () => {
   const [state, setState] = useState<OverlayState>("recording");
   const [timerStart, setTimerStart] = useState(0);
   const [selectedAction, setSelectedAction] = useState<ActionInfo | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
   const direction = getLanguageDirection(i18n.language);
 
   const handleCancel = useCallback(() => {
     commands.cancelOperation();
   }, []);
+
+  // GSAP animation on show/hide
+  useEffect(() => {
+    if (!overlayRef.current) return;
+    if (isVisible) {
+      gsap.fromTo(
+        overlayRef.current,
+        { opacity: 0, y: 10, scale: 0.92 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: "back.out(1.7)" },
+      );
+    } else {
+      gsap.to(overlayRef.current, {
+        opacity: 0,
+        y: 6,
+        scale: 0.96,
+        duration: 0.2,
+        ease: "power2.in",
+      });
+    }
+  }, [isVisible]);
+
+  // GSAP pulse animation for "Transcribing..." text
+  useEffect(() => {
+    if (!textRef.current || state === "recording") return;
+    gsap.fromTo(
+      textRef.current,
+      { opacity: 0.4 },
+      {
+        opacity: 1,
+        duration: 1,
+        repeat: -1,
+        yoyo: true,
+        ease: "sine.inOut",
+      },
+    );
+    return () => {
+      if (textRef.current) gsap.killTweensOf(textRef.current);
+    };
+  }, [state]);
 
   useEffect(() => {
     let isMounted = true;
@@ -194,11 +244,12 @@ const RecordingOverlay: React.FC = () => {
 
   return (
     <div
+      ref={overlayRef}
       dir={direction}
       className={`recording-overlay state-${state} ${isVisible ? "is-visible" : "is-hidden"}`}
     >
       <div className="overlay-left">
-        {state === "recording" ? <MicIcon /> : <DotsIcon />}
+        {state === "recording" ? <MicIcon /> : <SpinnerIcon />}
       </div>
 
       {selectedAction && state === "recording" && (
@@ -213,10 +264,14 @@ const RecordingOverlay: React.FC = () => {
           </>
         )}
         {state === "transcribing" && (
-          <div className="transcribing-text">{t("overlay.transcribing")}</div>
+          <div ref={textRef} className="transcribing-text">
+            {t("overlay.transcribing")}
+          </div>
         )}
         {state === "processing" && (
-          <div className="transcribing-text">{t("overlay.processing")}</div>
+          <div ref={textRef} className="transcribing-text">
+            {t("overlay.processing")}
+          </div>
         )}
       </div>
 

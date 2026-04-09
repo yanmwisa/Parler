@@ -100,7 +100,7 @@
   font-weight: 500;
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  animation: transcribing-pulse 2s infinite ease-in-out;
+  /* Animation handled by GSAP */
 }
 
 @keyframes record-pulse {
@@ -166,4 +166,17 @@
 
 .cancel-button:hover {
   background: rgba(255, 255, 255, 0.1);
+}
+
+.spinner-icon {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }

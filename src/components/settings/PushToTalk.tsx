@@ -15,10 +15,18 @@ export const PushToTalk: React.FC<PushToTalkProps> = React.memo(
 
     const pttEnabled = getSetting("push_to_talk") || false;
 
+    const handleChange = async (enabled: boolean) => {
+      await updateSetting("push_to_talk", enabled);
+      // Mutually exclusive: disable double-tap when push-to-talk is on
+      if (enabled) {
+        await updateSetting("double_tap_to_record", false);
+      }
+    };
+
     return (
       <ToggleSwitch
         checked={pttEnabled}
-        onChange={(enabled) => updateSetting("push_to_talk", enabled)}
+        onChange={handleChange}
         isUpdating={isUpdating("push_to_talk")}
         label={t("settings.general.pushToTalk.label")}
         description={t("settings.general.pushToTalk.description")}

@@ -83,6 +83,8 @@ const settingUpdaters: {
   update_checks_enabled: (value) =>
     commands.changeUpdateChecksSetting(value as boolean),
   push_to_talk: (value) => commands.changePttSetting(value as boolean),
+  double_tap_to_record: (value) =>
+    commands.changeDoubleTapSetting(value as boolean),
   selected_microphone: (value) =>
     commands.setSelectedMicrophone(
       (value as string) === "Default" || value === null
@@ -139,6 +141,8 @@ const settingUpdaters: {
     commands.changeLongAudioModelSetting((value as string | null) ?? null),
   long_audio_threshold_seconds: (value) =>
     commands.changeLongAudioThresholdSetting(value as number),
+  min_recording_duration_ms: (value) =>
+    commands.changeMinRecordingDurationSetting(value as number),
   gemini_api_key: (value) =>
     commands.changeGeminiApiKeySetting((value as string | null) ?? ""),
   gemini_model: (value) => commands.changeGeminiModelSetting(value as string),

@@ -11,6 +11,8 @@ import { VolumeSlider } from "../VolumeSlider";
 import { MuteWhileRecording } from "../MuteWhileRecording";
 import { ModelSettingsCard } from "./ModelSettingsCard";
 import { LongAudioModelSettings } from "./LongAudioModelSettings";
+import { MinRecordingDuration } from "../MinRecordingDuration";
+import { DoubleTapToggle } from "../DoubleTapToggle";
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -20,6 +22,8 @@ export const GeneralSettings: React.FC = () => {
       <SettingsGroup title={t("settings.general.title")}>
         <ShortcutInput shortcutId="transcribe" grouped={true} />
         <PushToTalk descriptionMode="tooltip" grouped={true} />
+        <DoubleTapToggle descriptionMode="tooltip" grouped={true} />
+        <MinRecordingDuration descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
       <ModelSettingsCard />
       <LongAudioModelSettings />

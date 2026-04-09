@@ -141,6 +141,11 @@
       "title": "{{model}} Settings",
       "noSettingsNeeded": "This model works automatically with no configuration needed."
     },
+    "minRecordingDuration": {
+      "title": "Minimum Recording Duration",
+      "description": "Skip transcription if recording is shorter than this duration. Prevents accidental double-click triggers.",
+      "milliseconds": "{{value}}ms"
+    },
     "longAudioModel": {
       "title": "Long Audio Model",
       "description": "Automatically switch to a different model when recording duration exceeds the threshold.",
@@ -191,6 +196,10 @@
       "pushToTalk": {
         "label": "Push To Talk",
         "description": "Hold to record, release to stop"
+      },
+      "doubleTap": {
+        "label": "Double-Tap to Record",
+        "description": "Double-tap the shortcut to start recording hands-free. Tap once to stop and transcribe."
       }
     },
     "models": {

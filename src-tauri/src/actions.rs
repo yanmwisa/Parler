@@ -22,11 +22,17 @@ use tauri::Manager;
 
 pub struct ActiveActionState(pub Mutex<Option<u8>>);
 
+/// Shared flag to signal that processing should be cancelled.
+/// Set to `true` by the cancel action; checked by the transcription pipeline.
+pub struct ProcessingCancelled(pub std::sync::atomic::AtomicBool);
+
 /// Drop guard that notifies the [`TranscriptionCoordinator`] when the
 /// transcription pipeline finishes — whether it completes normally or panics.
+/// Also unregisters the cancel shortcut that was kept active during processing.
 struct FinishGuard(AppHandle);
 impl Drop for FinishGuard {
     fn drop(&mut self) {
+        shortcut::unregister_cancel_shortcut(&self.0);
         if let Some(c) = self.0.try_state::<TranscriptionCoordinator>() {
             c.notify_processing_finished();
         }
@@ -519,8 +525,8 @@ impl ShortcutAction for TranscribeAction {
     }
 
     fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
-        // Unregister the cancel shortcut and action shortcuts when transcription stops
-        shortcut::unregister_cancel_shortcut(app);
+        // Keep the cancel shortcut registered during processing so the user can cancel.
+        // It will be unregistered when the pipeline finishes (in the async task).
         shortcut::unregister_action_shortcuts(app);
 
         let stop_time = Instant::now();
@@ -554,6 +560,11 @@ impl ShortcutAction for TranscribeAction {
                     }
                 });
 
+        // Reset cancellation flag at the start of each transcription pipeline
+        if let Some(cancel_flag) = app.try_state::<ProcessingCancelled>() {
+            cancel_flag.0.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+
         tauri::async_runtime::spawn(async move {
             let _guard = FinishGuard(ah.clone());
             let binding_id = binding_id.clone(); // Clone for the inner async task
@@ -571,6 +582,19 @@ impl ShortcutAction for TranscribeAction {
                 );
 
                 let duration_seconds = samples.len() as f32 / 16000.0;
+
+                // Skip transcription if recording is too short (e.g. accidental double-click)
+                let min_duration = get_settings(&ah).min_recording_duration_ms as f32 / 1000.0;
+                if duration_seconds < min_duration {
+                    debug!(
+                        "Recording too short ({:.2}s < {:.2}s), skipping transcription",
+                        duration_seconds, min_duration
+                    );
+                    utils::hide_recording_overlay(&ah);
+                    change_tray_icon(&ah, TrayIconState::Idle);
+                    return;
+                }
+
                 let settings_for_model = get_settings(&ah);
                 let original_model = tm.get_current_model();
                 let mut switched_model = false;
@@ -605,6 +629,18 @@ impl ShortcutAction for TranscribeAction {
                             transcription_time.elapsed(),
                             transcription
                         );
+
+                        // Check if cancel was requested during transcription
+                        let was_cancelled = ah
+                            .try_state::<ProcessingCancelled>()
+                            .map_or(false, |f| f.0.load(std::sync::atomic::Ordering::Relaxed));
+                        if was_cancelled {
+                            debug!("Transcription cancelled by user, discarding result");
+                            utils::hide_recording_overlay(&ah);
+                            change_tray_icon(&ah, TrayIconState::Idle);
+                            return;
+                        }
+
                         if !transcription.is_empty() {
                             let settings = get_settings(&ah);
                             let mut final_text = transcription.clone();
@@ -751,6 +787,10 @@ struct CancelAction;
 
 impl ShortcutAction for CancelAction {
     fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        // Signal the processing pipeline to discard its result
+        if let Some(cancel_flag) = app.try_state::<ProcessingCancelled>() {
+            cancel_flag.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         utils::cancel_current_operation(app);
     }
 
